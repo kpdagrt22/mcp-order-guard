@@ -1,0 +1,22 @@
+{
+  "name": "mcp-order-guard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Sits between an AI agent and Swiggy's MCP server. No order is sent unless it fits the budget and a person approved that exact cart.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "demo": "node demo/run.ts",
+    "fake": "node fake/main.ts",
+    "test": "node --test --test-timeout=20000 test/*.test.ts",
+    "check": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "typescript": "5.9.3"
+  }
+}

@@ -59,9 +59,9 @@ export function createServer(guard: Guard, code: GuardCode): http.Server {
 
     const id = form.get("id") ?? "";
     const yes = form.get("answer") === "yes";
-    // Saying no to an order is always safe. Saying no to a payment frees budget, so that needs the code.
+    // Saying no to an order, or to a question that is gone, is always safe. Saying no to a payment frees budget, so that needs the code.
     const open = guard.approvals.waiting().find((approval) => approval.id === id);
-    const harmless = url.pathname === "/approve" && !yes && open !== undefined && !open.payment;
+    const harmless = url.pathname === "/approve" && !yes && !open?.payment;
     if (!harmless && !code.check(form.get("code") ?? "")) return void sendPage(res, 403, mainPage(guard, "That code is not right. Nothing was changed."));
 
     if (url.pathname === "/approve") {

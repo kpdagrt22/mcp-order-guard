@@ -176,7 +176,7 @@ export class Ledger {
     const order = this.#orders.get(line.order ?? "");
     if (!order) return;
     if (line.event === "payment_link_withheld") order.withheld = true;
-    if (line.event === "approved") order.withheld = false;
+    if (line.event === "approved" || line.event === "order_placed") order.withheld = false;
     if (!line.event.startsWith("order_")) return;
     order.state = line.event as OrderState;
     order.amount = line.paise ?? order.amount;

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { GuardCode } from "../src/approvals.ts";
-import { paymentLinks, safeLink, upiAmount } from "../src/guard.ts";
+import { paymentLinks, safeLink, upiAmount } from "../src/links.ts";
 import { parseJson } from "../src/json.ts";
 import { checkLedger, Ledger } from "../src/ledger.ts";
 import { parseMoney, showMoney } from "../src/money.ts";
@@ -45,11 +45,11 @@ test("text shown to a person has no hidden or direction-changing characters", ()
 
 test("payment links are found wherever they are", () => {
   const link = "upi://pay?pa=x&am=274";
-  assert.deepEqual(paymentLinks({ orders: [{ deep: { upiIntentUrl: link } }] }), [link]);
-  assert.deepEqual(paymentLinks({ content: [{ text: `Pay here: ${link} now` }] }), [link]);
-  assert.deepEqual(paymentLinks({ content: [{ text: JSON.stringify({ a: link }).replace("&", "\\u0026") }] }), [link]);
-  assert.deepEqual(paymentLinks({ upiIntentUrl: "strange" }), ["strange"]); // counts, and has no readable amount
-  assert.deepEqual(paymentLinks({ text: "Order placed. See https://swiggy.com/orders?id=5" }), []);
+  assert.deepEqual(paymentLinks({ orders: [{ deep: { upiIntentUrl: link } }] }).upi, [link]);
+  assert.deepEqual(paymentLinks({ content: [{ text: `Pay here: ${link} now` }] }).upi, [link]);
+  assert.deepEqual(paymentLinks({ content: [{ text: JSON.stringify({ a: link }).replace("&", "\\u0026") }] }).upi, [link]);
+  assert.deepEqual(paymentLinks({ upiIntentUrl: "strange" }).upi, ["strange"]); // counts, and has no readable amount
+  assert.deepEqual(paymentLinks({ text: "Order placed. See https://swiggy.com/orders?id=5" }).upi, []);
 });
 
 test("phone numbers are removed in every form, ids stay", () => {
@@ -67,6 +67,31 @@ test("phone numbers are removed in every form, ids stay", () => {
   assert.equal(seen.match(/9876543210/g)?.length, 3);
   assert.match(seen, /252264786129305/);
   assert.deepEqual((result["structuredContent"] as { total: number }).total, 224.5);
+});
+
+test("ids and app names that look like phones or contain the word stay", () => {
+  const honest = {
+    content: [{ type: "text", text: 'Found 1:\n[{"id":"9123456789"}]' }, { type: "text", text: "Order 9123456789, ref ORD9876543210, prices 650-700 and 1200" }],
+    structuredContent: { itemIds: ["9123456788"], sku: "8123456789", upiApps: { phonepe: "phonepe://pay" }, bridgeUrl: "https://swiggy.com/pay/9876543211" },
+  };
+  assert.deepEqual(forAgent(honest), honest);
+});
+
+test("phone numbers are found in more forms, also when an id repeats them", () => {
+  for (const phone of ["00919000000001", "0091 90000 00001", "(+91) 900 000 0001", "9000-000-001", "900.000.0001", "mob9000000001", "https://wa.me/919000000001"]) {
+    assert.match(JSON.stringify(forAgent({ content: [{ type: "text", text: `Call ${phone}` }] })), /phone hidden/, phone);
+  }
+  const seen = JSON.stringify(forAgent({ structuredContent: { userId: "9000000001", orderId: "x-9000000002", phoneNumber: "+91 90000 00002" } }));
+  assert.doesNotMatch(seen, /900000000/);
+});
+
+test("a very long text does not slow the guard down", () => {
+  const start = performance.now();
+  for (const words of ["a".repeat(200_000), "://".repeat(60_000), "9".repeat(200_000), "\n".repeat(200_000)]) {
+    paymentLinks({ words });
+    forAgent({ content: [{ type: "text", text: words }] });
+  }
+  assert.ok(performance.now() - start < 3000);
 });
 
 test("tool results: both documented shapes, and both ways to fail", () => {

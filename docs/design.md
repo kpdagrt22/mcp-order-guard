@@ -40,9 +40,13 @@ If the answer to a cart change is lost, the change may still arrive at Swiggy. A
 A timeout, a broken connection, HTTP 5xx, an unknown error text or an answer without an order number can all mean that the order exists. Swiggy's documentation says [not to repeat such a call](https://mcp.swiggy.com/builders/docs/build/ship-to-production/) and that a missing entry in the order list proves nothing. So:
 
 - The guard notes the order numbers before it sends, waits three seconds and compares.
-- It does this even after a clear no, such as "out of stock".
-- A new number means the order was placed.
+- It does this even after a clear no, such as "This item is out of stock".
+- A new number means the order was placed. The total in the list counts. A UPI order then waits for its payment.
 - No new number and no clear no means **unclear**. The amount still counts as spent, and no order goes out until the person has looked in the Swiggy app and answered on the page.
+
+Only two things count as a clear no: HTTP 401, 403 or 429, which stop a call at the door, and a sentence that names a thing and why it cannot be ordered. Single words are not enough, because "unavailable" or "closed" can also describe a broken connection. Error codes inside an HTTP 200 answer are not enough either.
+
+An open payment gives its amount back to the budget only if Swiggy reports `isTerminalFailure`, or if the person says so. A failed confirmation does not, because the money may already be gone.
 
 An order that was on its way when the guard stopped is treated the same way after a restart.
 
@@ -52,11 +56,15 @@ An agent can often open web pages or send requests on the same computer. A butto
 
 The code has eight characters, which makes about 850 billion possibilities. So the guard needs no pause after wrong tries, and an agent cannot lock the person out by guessing. Wrong tries are reported in the terminal.
 
-Saying no to an order needs no code, because it can never cost money. Saying no to a payment does need it: that answer gives the amount back to the budget.
+Saying no to an order, or to a question whose time is up, needs no code, because it can never cost money. Saying no to a payment does need it: that answer gives the amount back to the budget.
 
 ## When the UPI link asks for more
 
 The guard searches the whole answer for payment links and compares the highest amount with the approved total. If it is higher or cannot be read, the agent gets neither the link nor the payment number. The person sees the difference on the page and decides. Until then the agent can neither confirm nor check this payment, also after a restart.
+
+The same check runs over every answer to the agent, also order lists, payment status and error texts. A link passes only if it came with an order whose amount was approved, or asks for exactly that amount. The real payment number is replaced by a stand-in wherever it appears.
+
+One gap remains. Swiggy's bridge links do not show an amount. The guard recognises them by their field name and by the payment number in them. A new one that appears only in the middle of a sentence, with no payment number, would pass. Your UPI app shows the amount before you enter your PIN.
 
 ## Why the ledger is one file
 
@@ -65,5 +73,5 @@ The log and the budget cannot disagree if they are the same thing. On every star
 ## What was tested, and how
 
 - `npm test` runs the guard over real HTTP against the practice server, including lost answers, timeouts, price changes and parallel calls.
-- `test/attacks.test.ts` holds the ways around the guard that a review found. Each one worked once.
+- `test/attacks.test.ts` holds the ways around the guard, and the false alarms, that two reviews found. Each one happened once.
 - The practice server follows the tool names, fields and payment steps in Swiggy's public documentation. It is an imitation. The live server may differ in ways that only a real sign-in will show.

@@ -57,7 +57,9 @@ export class Approvals {
       ...(payment ? { payment } : {}),
     };
     this.#resolvers.set(approval, resolve);
-    this.#all = [...this.#all, approval].slice(-KEEP);
+    // Old questions are forgotten, but an open one about a payment stays until its time is up.
+    const newest = [...this.#all, approval];
+    this.#all = newest.filter((a, i) => i >= newest.length - KEEP || (a.payment && a.state === "waiting" && a.expires > this.#now()));
     return approval;
   }
 

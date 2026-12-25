@@ -2,15 +2,19 @@ import { randomUUID } from "node:crypto";
 import * as http from "node:http";
 import * as https from "node:https";
 import { isObj, list, obj, parseJson, text, type Obj } from "./json.ts";
+import { withoutLinks } from "./links.ts";
 
 export type FailureKind = "signed_out" | "forbidden" | "rate_limited" | "rejected" | "unclear";
 
-/** A call that did not give a normal result. Only "unclear" leaves room for the call having worked. */
+/** A call that did not give a normal result. */
 export class SwiggyError extends Error {
   readonly kind: FailureKind;
-  constructor(kind: FailureKind, message: string) {
+  /** Stopped at the door, before any work was done. After any other failure the call may still have worked. */
+  readonly turnedAway: boolean;
+  constructor(kind: FailureKind, message: string, turnedAway = false) {
     super(message);
     this.kind = kind;
+    this.turnedAway = turnedAway;
   }
 }
 
@@ -78,7 +82,7 @@ export class Swiggy {
 
   /** Sends one JSON-RPC request and returns its result. It never retries. */
   async rpc(path: string, method: string, params: Obj, options: { timeoutMs?: number; protocol?: string } = {}): Promise<Obj> {
-    if (!this.signedIn()) throw new SwiggyError("signed_out", "Nobody is signed in to Swiggy.");
+    if (!this.signedIn()) throw new SwiggyError("signed_out", "Nobody is signed in to Swiggy.", true);
     const id = randomUUID();
     let reply: Reply;
     try {
@@ -109,13 +113,15 @@ export class Swiggy {
     }
     const error = isObj(message["error"]) ? message["error"] : undefined;
     const code = error?.["code"];
-    const detail = text(error?.["message"]);
+    const detail = withoutLinks(text(error?.["message"]));
 
     // First, because a server that failed may have done the work, whatever its error code says.
     if (reply.status >= 500) throw new SwiggyError("unclear", `Swiggy answered HTTP ${reply.status}.`);
-    if (reply.status === 401 || code === -32001) {
+    // Only the HTTP status shows that a call was turned away. Other programs use the same error codes for
+    // timeouts and lost connections, so with HTTP 200 a code explains the problem and proves nothing.
+    if (reply.status === 401 || (code === -32001 && !/time|closed/i.test(detail))) {
       this.#token = "";
-      throw new SwiggyError("signed_out", "Swiggy no longer accepts this sign-in.");
+      throw new SwiggyError("signed_out", "Swiggy no longer accepts this sign-in.", reply.status === 401);
     }
     if (reply.status === 403 || code === -32003) {
       throw new SwiggyError(
@@ -123,13 +129,15 @@ export class Swiggy {
         reply.type === "text/html"
           ? "Swiggy answered HTTP 403 with a web page. Clients running on a person's own computer have been refused like this since 24 December 2026: https://github.com/Swiggy/swiggy-mcp-server-manifest/issues/172"
           : `Swiggy refused this call. ${detail}`.trim(),
+        reply.status === 403,
       );
     }
     if (reply.status === 429 || code === -32000) {
       const wait = reply.retryAfter ? `Wait ${reply.retryAfter} seconds before the next call.` : "Swiggy did not say how long to wait. Wait at least one minute.";
-      throw new SwiggyError("rate_limited", `Swiggy is limiting calls. ${wait}`);
+      throw new SwiggyError("rate_limited", `Swiggy is limiting calls. ${wait}`, reply.status === 429);
     }
-    if (reply.status >= 400 && reply.status < 500 && reply.status !== 408) {
+    // 408 and 409 say that the work, or an earlier call, may still be going on.
+    if (reply.status >= 400 && reply.status !== 408 && reply.status !== 409) {
       throw new SwiggyError("rejected", `Swiggy rejected this call (HTTP ${reply.status}). ${detail}`.trim());
     }
     if (reply.status !== 200) throw new SwiggyError("unclear", `Swiggy answered HTTP ${reply.status}.`);

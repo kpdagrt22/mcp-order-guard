@@ -101,8 +101,9 @@ export class Refusal extends Error {
   }
 }
 
-// Control, zero-width and direction characters. The two joiners that Indian scripts need stay.
-const HIDDEN = /[\p{Cc}\p{Zl}\p{Zp}\u{200B}\u{200E}\u{200F}\u{202A}-\u{202E}\u{2060}-\u{2069}\u{FEFF}\u{E0000}-\u{E007F}]+/gu;
+// Control characters and everything that Unicode shows as nothing. Of the two joiners that Indian
+// scripts need, one at a time stays, and only in front of a letter or an emoji.
+const HIDDEN = /(?:[\p{Cc}\p{Zl}\p{Zp}\u{2800}[\p{Default_Ignorable_Code_Point}--[\u{200C}\u{200D}]]]|[\u{200C}\u{200D}](?![\p{L}\p{M}\p{Extended_Pictographic}]))+/gv;
 
 /** Text from Swiggy or the agent, without characters that can hide or reorder what a person sees. */
 export const clean = (value: unknown, max = 140): string => {

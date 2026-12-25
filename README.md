@@ -57,7 +57,7 @@ Swiggy's documentation asks the AI model to get a clear yes before it orders. A 
 | The model orders without asking, or misunderstands a yes | Holds the order. The person sees the live cart on a page the agent cannot answer for them. |
 | The cart or price changes after the yes | Reads the cart again right before ordering. Any change needs a new approval. |
 | An answer gets lost and the agent tries again. Swiggy [does not recognise a repeated order](https://github.com/Swiggy/swiggy-mcp-server-manifest/issues/156). | Never repeats an order. It looks for it in the order list. If that settles nothing, all orders stop until the person has checked the Swiggy app. |
-| The UPI link asks for [more than the cart showed](https://github.com/Swiggy/swiggy-mcp-server-manifest/issues/151) | Compares the link with the approved amount and keeps a higher one back. |
+| The UPI link asks for [more than the cart showed](https://github.com/Swiggy/swiggy-mcp-server-manifest/issues/151) | Compares every payment link with the approved amount and keeps a higher one back. |
 | A new restaurant [silently empties the cart](https://github.com/Swiggy/swiggy-mcp-server-manifest/issues/169) | Refuses, and names the items that would be lost. |
 | Part of the total [is not explained](https://github.com/Swiggy/swiggy-mcp-server-manifest/issues/121) | Shows how much, before the person approves. |
 
